@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.6.6](https://github.com/andronics/template-python/compare/v2.6.5...v2.6.6) (2026-12-01)
+
+
+### 🐛 Bug Fixes
+
+* keep public repositories off self-hosted runners ([#80](https://github.com/andronics/template-python/issues/80)) ([204cb97](https://github.com/andronics/template-python/commit/204cb97f82aaa82ea158e76d7d22f668ef67fced))
+
 ## [2.6.5](https://github.com/andronics/template-python/compare/v2.6.4...v2.6.5) (2026-11-09)
 
 
