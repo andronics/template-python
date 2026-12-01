@@ -28,18 +28,17 @@ for list in "$@"; do
         "" | *[!abcdefghijklmnopqrstuvwxyz]*) echo "usage: scripts/system-packages.sh build [runtime]" >&2; exit 2 ;;
     esac
 done
-if [ ! -f "$file" ] || [ ! -r "$file" ]; then
-    echo "::error::Can't tell which system packages this job needs: $file can't be read."
-    exit 1
-fi
 
 lists="$*"
 pattern="^($(printf '%s' "$lists" | tr ' ' '|')):"
-apt_text=$(sed -nE "s/${pattern}//p" "$file")
-read -r -a packages <<< "${apt_text//$'\n'/ }"
+read -r -a packages <<< "$(sed -nE "s/${pattern}//p" "$file" | tr '\n' ' ')"
 
-# The pacman path only (self-hosted, no apt-get): every other path reads only the apt names.
+# The pacman path only (self-hosted, no apt-get): every other path reads only the apt names, as in v2.6.6.
 if [ "${RUNNER_ENVIRONMENT:-}" != "github-hosted" ] && ! command -v apt-get > /dev/null; then
+    if [ ! -f "$file" ] || [ ! -r "$file" ]; then
+        echo "::error::Can't tell which system packages this job needs: $file can't be read."
+        exit 1
+    fi
     # A GitHub workflow command's message, with the names in it shown literally.
     error() {
         local message=$1

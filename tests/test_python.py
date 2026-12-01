@@ -200,7 +200,8 @@ def test_guarded_jobs_install_only_under_runner_temp(project: Path) -> None:
                     assert step["run"].startswith("bash scripts/system-packages.sh build"), job
 
 
-# name: (RUNNER_ENVIRONMENT, fake tools, contrib/system-packages.txt lines, the script's lists, installed),
+# name: (RUNNER_ENVIRONMENT, fake tools, contrib/system-packages.txt lines (None: no file), the script's lists,
+# installed),
 # then (exit code, text the output must hold, text it must not, tool calls the log must hold, must not).
 PACKAGE_CASES = {
     "hosted-installs": ("github-hosted", {"apt-get", "sudo"}, "build: gcc libfoo-dev", "build", "",
@@ -252,6 +253,14 @@ PACKAGE_CASES = {
                               1, ["::error::", "make"], ["gcc"], ["dpkg-query -W -f=${Status} make"], ["apt-get"]),
     "hosted-unterminated": ("github-hosted", {"apt-get", "sudo"}, "build: gcc\nbuild: make", "build", "",
                             0, [], [], ["apt-get install -y --no-install-recommends gcc make\n"], []),
+    # No contrib/system-packages.txt: hosted and apt-get runners pass as in v2.6.6; the pacman path can't tell.
+    "hosted-missing-file": ("github-hosted", {"apt-get", "sudo"}, None, "build", "",
+                            0, ["none listed"], ["::error::"], [], ["apt-get", "sudo"]),
+    "self-apt-missing-file": ("self-hosted", {"apt-get", "dpkg-query", "sudo"}, None, "build runtime", "",
+                              0, ["none listed"], ["::error::"], [], ["apt-get", "dpkg-query", "sudo"]),
+    "self-pacman-missing-file": ("self-hosted", {"pacman"}, None, "build runtime", "",
+                                 1, ["::error::", "can't be read"], [], [], ["pacman"]),
+    "self-neither-missing-file": ("self-hosted", set(), None, "build", "", 1, ["::error::", "can't be read"], [], [], []),
 }  # fmt: skip
 # The cases whose file ends with no newline after its last line.
 UNTERMINATED = {"self-pacman-repeated-key-unterminated", "self-apt-unterminated", "hosted-unterminated"}
@@ -282,7 +291,8 @@ def test_system_packages(tmp_path: Path, case: str) -> None:
         d.mkdir(parents=True)
     shutil.copy(ROOT / "template/scripts/system-packages.sh", project / "scripts")
     end = "" if case in UNTERMINATED else "\n"
-    (project / "contrib/system-packages.txt").write_text(f"# packages\n{listed}{end}", newline="")
+    if listed is not None:  # None: the file is missing
+        (project / "contrib/system-packages.txt").write_text(f"# packages\n{listed}{end}", newline="")
     (project / "zsh").touch()  # for a glob to match, were one ever expanded
     log.touch()
     forced = next((PACMAN_FORCED[name] for name in PACMAN_FORCED if case == f"self-pacman-cant-tell {name}"), None)
