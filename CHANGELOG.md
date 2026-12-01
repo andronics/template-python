@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.7.0](https://github.com/andronics/template-python/compare/v2.6.6...v2.7.0) (2026-12-01)
+
+
+### ✨ Features
+
+* check pacman packages on self-hosted runners without apt-get ([#83](https://github.com/andronics/template-python/issues/83)) ([93e4330](https://github.com/andronics/template-python/commit/93e4330f10220d5bcebd6591640be3e211ff7496))
+
 ## [2.6.6](https://github.com/andronics/template-python/compare/v2.6.5...v2.6.6) (2026-12-01)
 
 
