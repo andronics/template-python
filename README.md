@@ -44,6 +44,10 @@ base's answers. It needs template-base `v2.0.0` or later.
   section 10); on a runner with neither, a job with any listed package fails, naming them
   (`scripts/system-packages.sh`). Markdown lint needs markdownlint-cli2 on the runner
   (`scripts/check-markdown.sh`). Undo: unset `CI_RUNNER`.
+- **Time limits (`CI_TIMEOUT_MINUTES`):** every job that runs on a pull request (all of `stack-ci.yml`, and
+  Docs-touched in `python-wiki.yml`) stops after 15 minutes. Raise it with the repository variable
+  `CI_TIMEOUT_MINUTES`, a whole number of minutes; no template-owned file changes. The release, tag check,
+  label and publish jobs have fixed limits (template-base decision 0009).
 - **The wiki:** the GitHub wiki exists once its first page is created in the web UI; `python-wiki.yml`
   publishes `docs/wiki/` there from then on. Until then its publish job skips with a notice.
 
