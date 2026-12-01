@@ -34,7 +34,7 @@ Python >= [[ python_version ]] with uv: always `uv run`, never `pip install` or 
 | `tests/unit/`, `tests/integration/` | pytest; integration is marked and opt-in |
 | `docs/wiki/`, `docs/design/` | The wiki (`.standard.toml`, T); design records |
 | `docs/ai/` | Prompts, review checklist (T) |
-| `contrib/` | `system-packages.txt` (apt `build:`/`runtime:`)[% if contrib %]; [[ contrib | join(', ') ]][% endif %] |
+| `contrib/` | `system-packages.txt` (apt `build:`/`runtime:`; pacman `pacman-build:`/`pacman-runtime:`)[% if contrib %]; [[ contrib | join(', ') ]][% endif %] |
 [% if container_image %]
 | `Dockerfile` | Image (T skeleton) |
 [% endif %]
