@@ -143,6 +143,125 @@ def test_markdown_lint_binary_first(tmp_path: Path) -> None:
     assert go("", env).returncode == 0
 
 
+# template-base decision 0009, section 2: the jobs that may run on the self-hosted runner in CI_RUNNER, and
+# the guard that keeps a public repository's jobs off it. Every other job stays hosted, with a comment saying why.
+RUNNER_GUARD = "${{ github.event.repository.private && vars.CI_RUNNER || 'ubuntu-latest' }}"
+GUARDED = {"stack-ci.yml": {"test", "api-breaking", "integration", "markdown"},
+           "python-wiki.yml": {"docs-touched", "labels"}}  # fmt: skip
+HOSTED = {"stack-ci.yml": {"manifests"}, "python-wiki.yml": {"publish"},
+          "python-release.yml": {"release-please", "lock"}, "python-tag-check.yml": {"tag-check"}}  # fmt: skip
+
+
+def job_block(text: str, job: str) -> str:
+    """A job's lines in a rendered workflow (job keys at two spaces), comments included."""
+    match = re.search(rf"^  {re.escape(job)}:\n(.*?)(?=^  \S|\Z)", text, re.MULTILINE | re.DOTALL)
+    assert match, job
+    return match.group(1)
+
+
+def test_runner_guard(project: Path, variant: str) -> None:
+    """Every job that may run self-hosted writes exactly the guard; no workflow reads CI_RUNNER any other way;
+    every other job is ubuntu-latest with a comment saying why it stays hosted."""
+    answers = MATRIX[variant]
+    want = {"test", "markdown", "docs-touched", "labels"}
+    want |= {"api-breaking"} if answers["kind"] == "service" else set()
+    want |= {"integration"} if answers.get("integration_ci") else set()
+    seen = set()
+    for name in set(GUARDED) | set(HOSTED):
+        text = (project / ".github/workflows" / name).read_text()
+        assert "CI_RUNNER" not in "\n".join(line for line in text.replace(RUNNER_GUARD, "").splitlines()
+                                            if not line.lstrip().startswith("#")), name  # fmt: skip
+        for job, spec in yaml.safe_load(text)["jobs"].items():
+            if job in GUARDED.get(name, set()):
+                assert spec["runs-on"] == RUNNER_GUARD, (name, job)
+                seen.add(job)
+            else:
+                assert job in HOSTED.get(name, set()), f"{name}: {job} is neither guarded nor known to stay hosted"
+                assert spec["runs-on"] == "ubuntu-latest", (name, job)
+                assert re.search(r"#.*[Ss]tays? hosted", job_block(text, job)), f"{name}: {job} has no why"
+    assert seen == want
+
+
+def test_guarded_jobs_install_only_under_runner_temp(project: Path) -> None:
+    """Decision 0009, resolved question 3: a job on CI_RUNNER installs nothing outside $RUNNER_TEMP, the
+    workspace and the runner's tool cache. setup-uv's self-hosted defaults are under $HOME, so its cache
+    and Python installs are pinned under the runner's temp folder (its GitHub-hosted defaults)."""
+    for name, jobs in GUARDED.items():
+        spec = yaml.safe_load((project / ".github/workflows" / name).read_text())["jobs"]
+        for job in jobs & set(spec):
+            for step in spec[job]["steps"]:
+                assert not re.search(r"\$HOME|~/|\.local/", json.dumps(step)), (name, job, step)
+                if step.get("uses", "").startswith("astral-sh/setup-uv@"):
+                    assert step["with"]["cache-local-path"] == "${{ runner.temp }}/setup-uv-cache", job
+                    assert step["env"]["UV_PYTHON_INSTALL_DIR"] == "${{ runner.temp }}/uv-python-dir", job
+                if step.get("name") == "Install oasdiff":
+                    assert 'tar -xzf "$RUNNER_TEMP/oasdiff.tar.gz" -C "$RUNNER_TEMP/bin"' in step["run"]
+                if step.get("name") == "System packages":
+                    assert step["run"].startswith("bash scripts/system-packages.sh build"), job
+
+
+# name: (RUNNER_ENVIRONMENT, fake tools, contrib/system-packages.txt lines, the script's lists, installed),
+# then (exit code, text the output must hold, text it must not, tool calls the log must hold, must not).
+PACKAGE_CASES = {
+    "hosted-installs": ("github-hosted", {"apt-get", "sudo"}, "build: gcc libfoo-dev", "build", "",
+                        0, [], [], ["sudo apt-get update", "apt-get install -y --no-install-recommends gcc libfoo-dev"], []),
+    "hosted-no-sudo-skips": ("github-hosted", {"apt-get"}, "build: gcc", "build", "",
+                             0, [], ["::error::"], [], ["apt-get"]),
+    "hosted-none-listed": ("github-hosted", {"apt-get", "sudo"}, "build:", "build", "",
+                           0, ["none listed"], [], [], ["apt-get", "sudo"]),
+    "self-no-apt-fails": ("self-hosted", {"dpkg", "dpkg-query", "sudo"}, "build: gcc libfoo-dev", "build", "gcc libfoo-dev",
+                          1, ["::error::", "gcc libfoo-dev", "no apt-get", "CI_RUNNER"], [], [], ["dpkg", "dpkg-query", "sudo"]),
+    "self-no-apt-other-list": ("self-hosted", {"dpkg", "dpkg-query"}, "build:\nruntime: fuse3", "build", "",
+                               0, ["none listed"], [], [], ["dpkg", "dpkg-query"]),
+    "self-no-apt-integration": ("self-hosted", {"dpkg", "dpkg-query"}, "build:\nruntime: fuse3", "build runtime", "fuse3",
+                                1, ["fuse3", "no apt-get"], [], [], ["dpkg", "dpkg-query"]),
+    "self-no-apt-none-listed": ("self-hosted", set(), "build:\nruntime:", "build runtime", "",
+                                0, ["none listed"], [], [], []),
+    "self-apt-all-installed": ("self-hosted", {"apt-get", "dpkg-query", "sudo"}, "build: gcc\nruntime: fuse3", "build runtime",
+                               "gcc fuse3", 0, ["all installed"], ["::error::"], ["dpkg-query -W"], ["apt-get", "sudo"]),
+    "self-apt-missing-fails": ("self-hosted", {"apt-get", "dpkg-query", "sudo"}, "build: gcc libfoo-dev\nbuild: make",
+                               "build", "gcc make", 1, ["::error::", "libfoo-dev"], ["gcc", "make"], [], ["apt-get", "sudo"]),
+}  # fmt: skip
+
+
+@pytest.mark.parametrize("case", list(PACKAGE_CASES))
+def test_system_packages(tmp_path: Path, case: str) -> None:
+    """Decision 0009, resolved question 1: the System packages step on GitHub-hosted and self-hosted runners,
+    with and without apt-get, through scripts/system-packages.sh against fake tools (offline)."""
+    runner, fakes, listed, lists, installed, code, has, lacks, called, uncalled = PACKAGE_CASES[case]
+    project, tools, path, log = tmp_path / "p", tmp_path / "fakes", tmp_path / "path", tmp_path / "calls"
+    for d in (project / "scripts", project / "contrib", tools, path):
+        d.mkdir(parents=True)
+    shutil.copy(ROOT / "template/scripts/system-packages.sh", project / "scripts")
+    (project / "contrib/system-packages.txt").write_text(f"# packages\n{listed}\n")
+    log.touch()
+    bodies = {
+        "apt-get": "",
+        "sudo": '[ "$1" != -n ] || shift; "$@"',
+        "dpkg": "exit 1",
+        "dpkg-query": 'for p in $INSTALLED; do [ "$p" = "$3" ] && { printf "install ok installed"; exit 0; }; done; exit 1',
+    }
+    for name in fakes:
+        (tools / name).write_text(f'#!/bin/sh\necho "{name} $*" >> "{log}"\n{bodies[name]}\n')
+        (tools / name).chmod(0o755)
+    for name in ("bash", "dirname", "sed", "tr", "sh"):
+        (path / name).symlink_to(shutil.which(name) or name)
+    env = {"PATH": f"{tools}:{path}", "RUNNER_ENVIRONMENT": runner, "INSTALLED": installed}
+    result = subprocess.run([shutil.which("bash") or "bash", str(project / "scripts/system-packages.sh"), *lists.split()],
+                            capture_output=True, text=True, env=env, check=False)  # fmt: skip
+    out, calls = result.stdout + result.stderr, log.read_text()
+    assert result.returncode == code, out
+    assert all(text in out for text in has), out
+    if code == 1 and lacks:  # the missing ones are named, the installed ones aren't
+        error = next(line for line in out.splitlines() if line.startswith("::error::"))
+        named = error.split("runner: ", 1)[1].split(". ", 1)[0].split()
+        assert named and not set(named) & set(lacks), error
+    else:
+        assert not any(text in out for text in lacks), out
+    assert all(text in calls for text in called), calls
+    assert not any(line.split()[0] == tool for line in calls.splitlines() for tool in uncalled), calls
+
+
 def test_never_asks_base_questions(base_src: Path) -> None:
     """One answer, one place: base's identity is read through _external_data (decision 0001)."""
     config = yaml.safe_load((ROOT / "copier.yml").read_text())

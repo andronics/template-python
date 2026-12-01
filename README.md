@@ -30,6 +30,17 @@ base's answers. It needs template-base `v2.0.0` or later.
 - **Required check:** branch protection names `ci` (base-ci.yml), whatever the stack.
 - **Release PRs and CI:** PRs opened with the default `GITHUB_TOKEN` don't trigger CI. The organisation's
   release GitHub App (`RELEASE_APP_CLIENT_ID` variable, `RELEASE_APP_PRIVATE_KEY` secret) fixes that.
+- **A self-hosted runner (`CI_RUNNER`):** in a **private** repository, the repository variable `CI_RUNNER`
+  (one runner label) moves the Test, Breaking API, Integration and Markdown lint jobs (`stack-ci.yml`) and
+  the Docs-touched and label jobs (`python-wiki.yml`) onto that runner. Each writes exactly
+  `runs-on: ${{ github.event.repository.private && vars.CI_RUNNER || 'ubuntu-latest' }}`, so a public
+  repository, or one with the variable unset, stays on `ubuntu-latest` (template-base decision 0009). The
+  jobs that hold a token or need Docker stay hosted, each with a comment saying why. On the runner they
+  install nothing outside `$RUNNER_TEMP`, the workspace and the tool cache, and use no `sudo`: the
+  packages `contrib/system-packages.txt` lists for a job must already be installed there (checked with
+  `dpkg-query` where the runner has `apt-get`); on a runner without `apt-get`, a job with any listed
+  package fails, naming them (`scripts/system-packages.sh`). Markdown lint needs markdownlint-cli2 on the
+  runner (`scripts/check-markdown.sh`). Undo: unset `CI_RUNNER`.
 - **The wiki:** the GitHub wiki exists once its first page is created in the web UI; `python-wiki.yml`
   publishes `docs/wiki/` there from then on. Until then its publish job skips with a notice.
 
