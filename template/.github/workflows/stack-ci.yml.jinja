@@ -5,6 +5,8 @@
 # repository variable CI_RUNNER only when the repository is private (template-base decision 0009);
 # a public repository, or CI_RUNNER unset, runs them on ubuntu-latest. On a self-hosted runner they
 # install nothing outside $RUNNER_TEMP, the workspace and the runner's tool cache.
+# Each job stops after CI_TIMEOUT_MINUTES (a repository variable, whole minutes; 15 when unset):
+# raise it for a slow project rather than editing this file (template-base decision 0009).
 name: Stack
 
 on:
@@ -18,6 +20,7 @@ jobs:
   test:
     name: Test (Python ${{ matrix.python-version }})
     runs-on: ${{ github.event.repository.private && vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: ${{ fromJSON(vars.CI_TIMEOUT_MINUTES || '15') }}
     strategy:
       fail-fast: false
       matrix:
@@ -94,6 +97,7 @@ jobs:
     name: Breaking API changes are declared
     if: github.event_name == 'pull_request'
     runs-on: ${{ github.event.repository.private && vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: ${{ fromJSON(vars.CI_TIMEOUT_MINUTES || '15') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -143,6 +147,7 @@ jobs:
   integration:
     name: Integration tests
     runs-on: ${{ github.event.repository.private && vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: ${{ fromJSON(vars.CI_TIMEOUT_MINUTES || '15') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -193,6 +198,7 @@ jobs:
   markdown:
     name: Markdown lint
     runs-on: ${{ github.event.repository.private && vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: ${{ fromJSON(vars.CI_TIMEOUT_MINUTES || '15') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # The pinned version, globs and config live in the script (markdownlint-cli2 on PATH or in the
@@ -206,6 +212,7 @@ jobs:
     # Stays hosted: it needs the docker CLI (`docker compose config`) and installs hadolint and
     # kubeconform into the shared $HOME/.local/bin. Moves to the guarded CI_RUNNER once those are on the runner.
     runs-on: ubuntu-latest
+    timeout-minutes: ${{ fromJSON(vars.CI_TIMEOUT_MINUTES || '15') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install validators

@@ -200,6 +200,46 @@ def test_guarded_jobs_install_only_under_runner_temp(project: Path) -> None:
                     assert step["run"].startswith("bash scripts/system-packages.sh build"), job
 
 
+# template-base decision 0009, section 4: the limit of a job that runs on pull requests, 15 minutes unless the
+# project raises it with CI_TIMEOUT_MINUTES; a job that never does has a fixed limit.
+LIMIT = "${{ fromJSON(vars.CI_TIMEOUT_MINUTES || '15') }}"
+LIMITS = {"stack-ci.yml": dict.fromkeys(["test", "api-breaking", "integration", "markdown", "manifests"], LIMIT),
+          "python-wiki.yml": {"docs-touched": LIMIT, "labels": 5, "publish": 10},
+          "python-release.yml": {"release-please": 10, "lock": 10},
+          "python-tag-check.yml": {"tag-check": 15}}  # fmt: skip
+
+
+def owned_limits(project: Path) -> dict[str, set[str]]:
+    """Every job of this overlay's rendered workflows has its limit in LIMITS, a fixed one under a comment
+    saying why; returns the jobs seen, by file."""
+    seen: dict[str, set[str]] = {}
+    for path in sorted((project / ".github/workflows").glob("*.yml")):
+        text = path.read_text(encoding="utf-8")
+        if "Template-owned: template-python" not in "\n".join(text.splitlines()[:12]):
+            continue
+        for job, spec in yaml.safe_load(text)["jobs"].items():
+            limit = LIMITS[path.name][job]  # a new job needs an entry
+            assert spec.get("timeout-minutes") == limit, (path.name, job)
+            comment = "" if limit == LIMIT else r"    #[^\n]*\n"
+            line = rf"^{comment}    timeout-minutes: {re.escape(str(limit))}$"
+            assert re.search(line, job_block(text, job), re.MULTILINE), (path.name, job)
+            seen.setdefault(path.name, set()).add(job)
+    return seen
+
+
+def test_every_job_has_a_time_limit(project: Path, variant: str) -> None:
+    """Every job this overlay renders carries timeout-minutes: the variable form on each that runs on pull
+    requests, a fitted fixed limit with a comment on each that never does."""
+    answers = MATRIX[variant]
+    stack = {"test", "markdown"}
+    stack |= {"api-breaking"} if answers["kind"] == "service" else set()
+    stack |= {"integration"} if answers.get("integration_ci") else set()
+    stack |= {"manifests"} if answers.get("container_image") or answers.get("contrib") else set()
+    assert owned_limits(project) == {"stack-ci.yml": stack, "python-wiki.yml": set(LIMITS["python-wiki.yml"]),
+                                     "python-release.yml": set(LIMITS["python-release.yml"]),
+                                     "python-tag-check.yml": {"tag-check"}}  # fmt: skip
+
+
 # name: (RUNNER_ENVIRONMENT, fake tools, contrib/system-packages.txt lines (None: no file), the script's lists,
 # installed),
 # then (exit code, text the output must hold, text it must not, tool calls the log must hold, must not).
