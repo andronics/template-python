@@ -74,6 +74,7 @@ jobs:
   lock:
     needs: release-please
     if: needs.release-please.outputs.pr != '' && needs.release-please.outputs.release_created != 'true'
+    # Stays hosted: it takes the release App token (A2 moves it).
     runs-on: ubuntu-latest
     steps:
       - id: app-token
