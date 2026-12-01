@@ -38,9 +38,12 @@ base's answers. It needs template-base `v2.0.0` or later.
   jobs that hold a token or need Docker stay hosted, each with a comment saying why. On the runner they
   install nothing outside `$RUNNER_TEMP`, the workspace and the tool cache, and use no `sudo`: the
   packages `contrib/system-packages.txt` lists for a job must already be installed there (checked with
-  `dpkg-query` where the runner has `apt-get`); on a runner without `apt-get`, a job with any listed
-  package fails, naming them (`scripts/system-packages.sh`). Markdown lint needs markdownlint-cli2 on the
-  runner (`scripts/check-markdown.sh`). Undo: unset `CI_RUNNER`.
+  `dpkg-query` where the runner has `apt-get`); on a runner without `apt-get` but with `pacman`, each list's
+  pacman names (`pacman-build:`, `pacman-runtime:`, kept by the project to match its apt lists) are checked
+  with `pacman -T`, and a list with apt names but no pacman names fails (template-base decision 0009,
+  section 10); on a runner with neither, a job with any listed package fails, naming them
+  (`scripts/system-packages.sh`). Markdown lint needs markdownlint-cli2 on the runner
+  (`scripts/check-markdown.sh`). Undo: unset `CI_RUNNER`.
 - **The wiki:** the GitHub wiki exists once its first page is created in the web UI; `python-wiki.yml`
   publishes `docs/wiki/` there from then on. Until then its publish job skips with a notice.
 

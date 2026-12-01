@@ -221,46 +221,122 @@ PACKAGE_CASES = {
                                "gcc fuse3", 0, ["all installed"], ["::error::"], ["dpkg-query -W"], ["apt-get", "sudo"]),
     "self-apt-missing-fails": ("self-hosted", {"apt-get", "dpkg-query", "sudo"}, "build: gcc libfoo-dev\nbuild: make",
                                "build", "gcc make", 1, ["::error::", "libfoo-dev"], ["gcc", "make"], [], ["apt-get", "sudo"]),
+    # Decision 0009, section 10: the pacman keys, read only on a self-hosted runner without apt-get.
+    "hosted-both-keys": ("github-hosted", {"apt-get", "sudo", "pacman"}, "build: gcc libfoo-dev\npacman-build: gcc libfoo",
+                         "build", "", 0, [], ["::error::"],
+                         ["sudo apt-get update", "apt-get install -y --no-install-recommends gcc libfoo-dev\n"], ["pacman"]),
+    "self-apt-and-pacman": ("self-hosted", {"apt-get", "dpkg-query", "sudo", "pacman"}, "build: gcc\npacman-build: gcc",
+                            "build", "gcc", 0, ["all installed"], ["::error::"], ["dpkg-query -W"], ["pacman", "apt-get", "sudo"]),
+    "self-neither-pacman-only": ("self-hosted", {"dpkg-query"}, "build:\npacman-build: gcc", "build", "gcc",
+                                 1, ["::error::", "(gcc)", "neither apt-get nor pacman"], [], [], ["dpkg-query"]),
+    "self-pacman-all-satisfied": ("self-hosted", {"pacman", "dpkg-query"}, "build: gcc libfoo-dev\npacman-build: gcc libfoo",
+                                  "build", "gcc libfoo", 0, ["all installed"], ["::error::"],
+                                  ["pacman -T -- gcc libfoo\n"], ["dpkg-query"]),
+    "self-pacman-one-missing": ("self-hosted", {"pacman"}, "build: gcc libfoo-dev\npacman-build: gcc libfoo", "build",
+                                "gcc", 1, ["::error::", "libfoo", "pacman-build:"], ["gcc"], ["pacman -T -- gcc libfoo\n"], []),
+    "self-pacman-apt-without-key": ("self-hosted", {"pacman"}, "build: gcc", "build", "gcc",
+                                    1, ["::error::", "(gcc)", "no apt-get", "pacman-build: key is empty"], [], [], ["pacman"]),
+    "self-pacman-integration-no-runtime-key": ("self-hosted", {"pacman"}, "build: gcc\nruntime: fuse3\npacman-build: gcc",
+                                               "build runtime", "gcc fuse3", 1, ["(fuse3)", "pacman-runtime: key is empty"],
+                                               [], ["pacman -T -- gcc\n"], []),
+    "self-pacman-test-judges-build": ("self-hosted", {"pacman"}, "build: gcc\nruntime: fuse3\npacman-build: gcc",
+                                      "build", "gcc", 0, ["all installed"], ["::error::", "fuse3"], ["pacman -T -- gcc\n"], []),
+    "self-pacman-none-listed": ("self-hosted", {"pacman"}, "build:\nruntime:", "build runtime", "",
+                                0, ["none listed"], [], [], ["pacman"]),
+    "self-pacman-only-p-checked": ("self-hosted", {"pacman"}, "build:\nruntime:\npacman-runtime: fuse3", "build runtime", "",
+                                   1, ["::error::", "fuse3", "pacman-runtime:"], [], ["pacman -T -- fuse3\n"], []),
+    "self-pacman-repeated-key-unterminated": ("self-hosted", {"pacman"},
+                                              "build: gcc libfoo-dev\npacman-build: gcc\npacman-build: libfoo", "build",
+                                              "gcc", 1, ["::error::", "libfoo"], ["gcc"], ["pacman -T -- gcc libfoo\n"], []),
+    "self-apt-unterminated": ("self-hosted", {"apt-get", "dpkg-query"}, "build: gcc\nbuild: make", "build", "gcc",
+                              1, ["::error::", "make"], ["gcc"], ["dpkg-query -W -f=${Status} make"], ["apt-get"]),
+    "hosted-unterminated": ("github-hosted", {"apt-get", "sudo"}, "build: gcc\nbuild: make", "build", "",
+                            0, [], [], ["apt-get install -y --no-install-recommends gcc make\n"], []),
 }  # fmt: skip
+# The cases whose file ends with no newline after its last line.
+UNTERMINATED = {"self-pacman-repeated-key-unterminated", "self-apt-unterminated", "hosted-unterminated"}
+# Names that break the name rule: each fails, named literally, before pacman runs (a file `zsh` sits in
+# the project folder for the glob). `$(touch x)` is two words, and each is named.
+for _bad, _named in (("-foo", ["'-foo'"]), ("z*", ["'z*'"]), ("$(touch x)", ["'$(touch'", "'x)'"]),
+                     ("zsh>=1", ["'zsh>=1'"]), ("zsh\r", ["'zsh%0D'"]), ("#", ["'#'"])):  # fmt: skip
+    PACKAGE_CASES[f"self-pacman-bad-name {_bad!r}"] = (
+        "self-hosted", {"pacman"}, f"build: zsh\npacman-build: {_bad}", "build", "zsh",
+        1, ["::error::", "isn't a package name", *_named], [], [], ["pacman"])
+# pacman's answers that can't be read as satisfied or missing: (exit code, standard output).
+PACMAN_FORCED = {"0 with output": (0, "gcc\n"), "127 with no output": (127, ""), "127 unlisted": (127, "gcc\nzsh\n"),
+                 "1": (1, ""), "124": (124, ""), "255": (255, "")}  # fmt: skip
+for _name, (_code, _out) in PACMAN_FORCED.items():
+    PACKAGE_CASES[f"self-pacman-cant-tell {_name}"] = (
+        "self-hosted", {"pacman"}, "build: gcc\npacman-build: gcc", "build", "gcc",
+        1, ["::error::", "Can't tell", f"exited {_code}"], [], ["pacman -T -- gcc\n"], [])
 
 
 @pytest.mark.parametrize("case", list(PACKAGE_CASES))
 def test_system_packages(tmp_path: Path, case: str) -> None:
     """Decision 0009, resolved question 1: the System packages step on GitHub-hosted and self-hosted runners,
-    with and without apt-get, through scripts/system-packages.sh against fake tools (offline)."""
+    with and without apt-get, and section 10's pacman check, through scripts/system-packages.sh against fake
+    tools (offline)."""
     runner, fakes, listed, lists, installed, code, has, lacks, called, uncalled = PACKAGE_CASES[case]
     project, tools, path, log = tmp_path / "p", tmp_path / "fakes", tmp_path / "path", tmp_path / "calls"
     for d in (project / "scripts", project / "contrib", tools, path):
         d.mkdir(parents=True)
     shutil.copy(ROOT / "template/scripts/system-packages.sh", project / "scripts")
-    (project / "contrib/system-packages.txt").write_text(f"# packages\n{listed}\n")
+    end = "" if case in UNTERMINATED else "\n"
+    (project / "contrib/system-packages.txt").write_text(f"# packages\n{listed}{end}", newline="")
+    (project / "zsh").touch()  # for a glob to match, were one ever expanded
     log.touch()
+    forced = next((PACMAN_FORCED[name] for name in PACMAN_FORCED if case == f"self-pacman-cant-tell {name}"), None)
     bodies = {
         "apt-get": "",
         "sudo": '[ "$1" != -n ] || shift; "$@"',
         "dpkg": "exit 1",
         "dpkg-query": 'for p in $INSTALLED; do [ "$p" = "$3" ] && { printf "install ok installed"; exit 0; }; done; exit 1',
-    }
+        # pacman -T -- <names>: prints each name not installed and exits 127, or answers as the case forces.
+        "pacman": ('[ "$1 $2" = "-T --" ] || exit 1; shift 2; code=0\n'
+                   'for n; do f=0; for p in $INSTALLED; do [ "$p" = "$n" ] && f=1; done\n'
+                   '[ $f = 1 ] || { printf "%s\\n" "$n"; code=127; }; done; exit $code') if forced is None else
+                  f"printf '{forced[1]}'; exit {forced[0]}",
+    }  # fmt: skip
     for name in fakes:
         (tools / name).write_text(f'#!/bin/sh\necho "{name} $*" >> "{log}"\n{bodies[name]}\n')
         (tools / name).chmod(0o755)
-    for name in ("bash", "dirname", "sed", "tr", "sh"):
+    for name in ("bash", "dirname", "sed", "tr", "sh", "timeout"):
         (path / name).symlink_to(shutil.which(name) or name)
+    before = sorted(p.name for p in project.iterdir())
     env = {"PATH": f"{tools}:{path}", "RUNNER_ENVIRONMENT": runner, "INSTALLED": installed}
     result = subprocess.run([shutil.which("bash") or "bash", str(project / "scripts/system-packages.sh"), *lists.split()],
-                            capture_output=True, text=True, env=env, check=False)  # fmt: skip
+                            capture_output=True, text=True, env=env, check=False, cwd=project)  # fmt: skip
     out, calls = result.stdout + result.stderr, log.read_text()
     assert result.returncode == code, out
     assert all(text in out for text in has), out
+    assert sorted(p.name for p in project.iterdir()) == before, "the step wrote a file"
+    errors = [line for line in out.splitlines() if line.startswith("::error::")]
+    assert code == 1 or not errors, out  # one ::error:: line per failure, and only on failure
     if code == 1 and lacks:  # the missing ones are named, the installed ones aren't
-        error = next(line for line in out.splitlines() if line.startswith("::error::"))
-        named = error.split("runner: ", 1)[1].split(". ", 1)[0].split()
+        error = next(line for line in errors if "Not installed" in line)
+        named = re.split(r"runner(?: \(pacman-\w+:\))?: ", error, maxsplit=1)[1].split(". ", 1)[0].split()
         assert named and not set(named) & set(lacks), error
     else:
         assert not any(text in out for text in lacks), out
     assert all(text in calls for text in called), calls
     assert not any(line.split()[0] == tool for line in calls.splitlines() for tool in uncalled), calls
 
+
+
+def test_readers_skip_pacman_keys(project: Path, tmp_path: Path) -> None:
+    """Decision 0009, section 10: every rendered reader of contrib/system-packages.txt, run over a file holding
+    both kinds of keys, yields only the apt names. The hosted path is PACKAGE_CASES' hosted-both-keys."""
+    listed = tmp_path / "system-packages.txt"
+    listed.write_text("build: gcc\nruntime: fuse3\npacman-build: gcc-arch\npacman-runtime: fuse3-arch\n")
+    dockerfile = project / "Dockerfile"
+    if not dockerfile.is_file():
+        assert "system-packages" not in "".join(p.read_text() for p in project.glob("*Dockerfile*"))
+        return
+    found = re.findall(r"sed -n '(s/\^(build|runtime):\/\/p)' /tmp/system-packages\.txt", dockerfile.read_text())
+    assert [key for _, key in found] == ["build", "runtime"], found
+    for expression, key in found:
+        out = subprocess.run(["sed", "-n", expression, str(listed)], capture_output=True, text=True, check=True).stdout
+        assert out.split() == {"build": ["gcc"], "runtime": ["fuse3"]}[key], (expression, out)
 
 def test_never_asks_base_questions(base_src: Path) -> None:
     """One answer, one place: base's identity is read through _external_data (decision 0001)."""
