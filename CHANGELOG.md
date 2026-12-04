@@ -1,5 +1,17 @@
 # Changelog
 
+## [2.8.0](https://github.com/andronics/template-python/compare/v2.7.0...v2.8.0) (2026-12-04)
+
+
+### ✨ Features
+
+* bound CI jobs ([#85](https://github.com/andronics/template-python/issues/85)) ([6da70cb](https://github.com/andronics/template-python/commit/6da70cbb5a6da49503f1f20d5e32d110ed00824d))
+
+
+### 🐛 Bug Fixes
+
+* cap opentelemetry-api below 1.46 for FastAPI services ([#87](https://github.com/andronics/template-python/issues/87)) ([75f6d17](https://github.com/andronics/template-python/commit/75f6d17d62296307a5b41c80f0e7c1a3a4738b91))
+
 ## [2.7.0](https://github.com/andronics/template-python/compare/v2.6.6...v2.7.0) (2026-12-01)
 
 
