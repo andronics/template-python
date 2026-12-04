@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.8.1](https://github.com/andronics/template-python/compare/v2.8.0...v2.8.1) (2026-12-04)
+
+
+### 🐛 Bug Fixes
+
+* trim .agents/stack.md to leave room for base's agent rules ([#88](https://github.com/andronics/template-python/issues/88)) ([31bf6fb](https://github.com/andronics/template-python/commit/31bf6fb1e49fabdab7d3f5083f2291f832c29a26))
+
 ## [2.8.0](https://github.com/andronics/template-python/compare/v2.7.0...v2.8.0) (2026-12-04)
 
 
