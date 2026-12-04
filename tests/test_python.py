@@ -85,6 +85,15 @@ def test_definition_of_done(project: Path) -> None:
         assert result.returncode == 0 and "manifests OK" in result.stdout, result.stdout + result.stderr
 
 
+def test_opentelemetry_cap(project: Path, variant: str) -> None:
+    """A service locks opentelemetry-api below 1.46, which breaks fastapi (template/pyproject.toml.jinja)."""
+    if MATRIX[variant]["kind"] != "service":
+        return
+    packages = tomllib.loads((project / "uv.lock").read_text())["package"]
+    locked = [p["version"] for p in packages if p["name"] == "opentelemetry-api"]
+    assert locked and all(tuple(map(int, v.split(".")[:2])) < (1, 46) for v in locked), locked
+
+
 def test_openapi_snapshot(project: Path, variant: str) -> None:
     """A service commits its OpenAPI schema; gen-wiki.py writes it and fails when it's stale (decision 0005)."""
     snapshot = project / "docs/openapi.json"
