@@ -86,12 +86,16 @@ def test_definition_of_done(project: Path) -> None:
 
 
 def test_opentelemetry_cap(project: Path, variant: str) -> None:
-    """A service locks opentelemetry-api below 1.46, which breaks fastapi (template/pyproject.toml.jinja)."""
+    """A service never locks opentelemetry-api 1.46.0, which breaks fastapi, and the cap says why and until when."""
     if MATRIX[variant]["kind"] != "service":
         return
     packages = tomllib.loads((project / "uv.lock").read_text())["package"]
     locked = [p["version"] for p in packages if p["name"] == "opentelemetry-api"]
-    assert locked and all(tuple(map(int, v.split(".")[:2])) < (1, 46) for v in locked), locked
+    assert locked and "1.46.0" not in locked, locked
+    lines = (project / "pyproject.toml").read_text().splitlines()
+    i = lines.index('    "opentelemetry-api!=1.46.0",')
+    assert lines[i - 2].strip().startswith("# cap: opentelemetry-api 1.46.0"), lines[i - 2]
+    assert "# lift when:" in lines[i - 1] and "yanked on PyPI" in lines[i - 1] and "review on 2027-06-01" in lines[i - 1], lines[i - 1]
 
 
 def test_openapi_snapshot(project: Path, variant: str) -> None:
