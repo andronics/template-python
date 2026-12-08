@@ -2,7 +2,7 @@
 
 <!-- Add a line for this record to the index in docs/decisions/README.md (CI checks). -->
 
-Status: Proposed
+Status: Approved (2026-12-08, agreed by the reviewer and the planner)
 Date: 2026-12-08
 Authors: Stephen Cox
 
