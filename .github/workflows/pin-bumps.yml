@@ -7,7 +7,7 @@ name: Pin bumps
 
 on:
   schedule:
-    - cron: '43 2 * * 0' # Sunday, inside the preset's "before 4am on sunday"
+    - cron: '43 2 * * 0' # Sunday; renovate.json's "at any time" makes this cron the only schedule (decision 0013)
   workflow_dispatch:
 
 permissions: {}

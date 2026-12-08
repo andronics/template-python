@@ -1,4 +1,5 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": ["local>andronics/template-base//renovate/templates.json5"]
+  "extends": ["local>andronics/template-base//renovate/templates.json5"],
+  "schedule": ["at any time"]
 }
