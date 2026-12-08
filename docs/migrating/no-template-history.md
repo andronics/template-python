@@ -168,11 +168,14 @@ some template files describe code that isn't running yet:
   Typer CLI. Leave the comment, which is template-owned and right once the CLI port lands.
 - **`CMD ["serve"]`** (and the k8s `args: ["serve"]`): the legacy entry point must accept `serve` from the
   first PR. qbt-rules added it as a synonym of `--serve`.
-- **The HEALTHCHECK** polls `http://127.0.0.1:${<PREFIX>LISTEN_PORT:-<port>}<health_path>`, and the image
-  sets `<PREFIX>LISTEN_HOST=0.0.0.0`. Legacy code reads neither: answer `port` with the port the old server
-  listens on by default and `health_path` with a path it serves, make it bind every interface itself, and
-  have a deployment that changes the port set `<PREFIX>LISTEN_PORT` to the same value as the legacy
-  variable. Each mismatch disappears when config moves onto interpose.
+- **The HEALTHCHECK** runs `/opt/venv/bin/<project> health` (decision 0010), which asks
+  `http://<listen.host>:<listen.port><health_path>` (loopback when the host is `0.0.0.0` or `::`) and exits 0
+  on a 2xx answer. The legacy entry point must accept `health` from the first PR, as it does `serve`: until
+  the Typer CLI lands, copy the command from a fresh render (standard library only) or write a synonym that
+  makes the same request, and answer `port` and `health_path` so it asks the port and path the old server
+  uses. The image sets `<PREFIX>LISTEN_HOST=0.0.0.0` and a deployment may set `<PREFIX>LISTEN_PORT`; legacy
+  code reads neither, so have the deployment's port and the config's agree. Each mismatch disappears when
+  config moves onto interpose.
 - **`health_path` in the API-port step.** Once FastAPI serves the API, answer `health_path: /healthz` again
   (the skeleton's liveness route; keep the old path as an extra route until its callers move). Update
   template-python at its pinned version with the new answer, then run `copier update` of template-container
