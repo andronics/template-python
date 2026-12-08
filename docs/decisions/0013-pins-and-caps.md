@@ -27,10 +27,12 @@ pin in a template moves within a week of a project's Dependabot moving it. It do
   between 09:00 and 11:59 UTC, none before 04:00. Outside its schedule Renovate extracts and looks up every
   dependency, then creates no branch, and says so only at debug level. template-python's run of 2026-12-06
   shows it: 49 dependencies extracted, an upgrade computed for `ghcr.io/astral-sh/uv` (0.13.6 to 0.13.13,
-  logged as an "upgrade collision" in the `renovate/template-pins` branch), no branch, no PR, exit 0. The
+  logged as an "upgrade collision" in the `renovate/template-pins` branch: two different targets for the
+  same image in `includes/docker/builder.Dockerfile.jinja`, 0.13.13 and 0.13.12), no branch, no PR,
+  exit 0. The
   only Renovate PR Courier ever opened in any template repository (template-container#8, 2026-11-02) came
   from a manual run, where `pin-bumps.yml` lifts the schedule with `RENOVATE_FORCE`.
-  Evidence: the run times and the log are in the brain's task folder `work/template-pins-caps/evidence/`.
+  The run times and the log are kept privately, not in this repository.
 - **Even when it works, projects get ahead.** 0002's open question 4 kept projects' Dependabot bumping
   template-owned workflows, on the grounds that an identical bump in the template merges cleanly, and said
   to revisit "if `copier update` conflicts on pins after a month of weekly bumps". The month never ran,
@@ -48,7 +50,7 @@ pin in a template moves within a week of a project's Dependabot moving it. It do
   took the template's line through an update and now lists `opentelemetry-api<1.46` **twice**: the three-way
   merge kept both insertions.
 - **The break was in opentelemetry-api, and it is already fixed.** Checked 2026-12-08 with a request
-  through FastAPI's `TestClient` (task folder `evidence/otel-probe/`):
+  through FastAPI's `TestClient` (the probe output is kept privately):
 
   | fastapi | opentelemetry-api | Result |
   |---|---|---|
@@ -60,7 +62,7 @@ pin in a template moves within a week of a project's Dependabot moving it. It do
   So `<1.46` now holds projects off a working release, and its comment's exit ("a fastapi release works
   with it") would never be met, because no fastapi release was needed.
 - Nothing checks that a cap says why it is there or when it can go, nothing notices a duplicate, and the
-  media rule that grew around it ("before any FastAPI lock update the cap must be in place") has no end
+  project-side rule that grew around it (the cap must be in place before FastAPI lock updates) has no end
   either.
 
 ### Constraints
@@ -114,10 +116,13 @@ The stack slot `.github/dependabot.yml.jinja` adds to its `github-actions` entry
 [% endif %]
 ```
 
-A project's own workflows and composite actions are still bumped weekly. `exclude-paths` applies to
-version updates only, so **Dependabot security updates still reach template-owned workflows at once**,
-which answers 0002's reason for keeping them in ("excluding them delays security fixes"). The rare
-security bump then conflicts once, as every bump does today.
+A project's own workflows and composite actions are still bumped weekly. GitHub's options reference
+marks `exclude-paths` "Version updates only" with an icon, but has no sentence saying security updates
+ignore it, and the security-updates page does not mention it. So it is documented as version-updates-only
+(by the icon, not in prose), a strong hint rather than a known fact. If it holds, Dependabot security
+updates still reach template-owned workflows at once, which answers 0002's reason for keeping them in
+("excluding them delays security fixes"); the rare security bump then conflicts once, as every bump does
+today. The support check below settles it.
 
 Two conditions, both checked before this step is released:
 
@@ -125,9 +130,11 @@ Two conditions, both checked before this step is released:
   same schedule fault. So the base-owned names (`base-*.yml`, `pr-title.yml`, `template-update.yml`) are
   added only once follow-up A has shipped; the python and container names can go first.
 - **Support.** GitHub's options reference documents `exclude-paths` for each ecosystem without a
-  per-ecosystem table, so whether the `github-actions` ecosystem honours it is checked on one project
-  before release: its Dependabot job log must skip the excluded files. If it doesn't, this step is
-  dropped and the record says so; Decision 1 alone still shrinks the gap to a week.
+  per-ecosystem table, so two things are checked on one trial project before release. First, whether the
+  `github-actions` ecosystem honours it: its Dependabot job log must skip the excluded files. Second,
+  that a security update still opens for an excluded workflow, or that GitHub's docs say so in words (a
+  sentence, not only the icon). If either check fails, or the second can show neither, this step waits
+  or is dropped and the record says so; Decision 1 alone still shrinks the gap to a week.
 
 A changed slot reaches every project by update: `feat:`, a minor release.
 
@@ -144,12 +151,13 @@ A **cap** is any version limit other than a lower bound on a dependency in `pypr
 
   ```toml
   # cap: opentelemetry-api 1.46.0 makes FastAPI requests raise TypeError from get_logger.
-  # lift when: fastapi requires opentelemetry-api>=1.46.1. since: 2026-12-04
+  # lift when: opentelemetry-api 1.46.0 is yanked on PyPI, or review on 2027-06-01. since: 2026-12-04
   "opentelemetry-api!=1.46.0",
   ```
 
-  `lift when:` names something a reader can check in a minute (a requirement in a package's metadata, a
-  release existing, an issue closed), not "when it works".
+  `lift when:` names something that will happen and that a reader can check in a minute (a release
+  yanked, a requirement in a package's metadata, an issue closed), or a review date, which always
+  arrives. Not "when it works", and not a condition that may never come true.
 - **One place.** A cap needed because of a template-owned dependency (fastapi, uvicorn, interpose,
   typer, pyyaml) goes in this template, with a patch release. A project may add the same line as a
   stopgap; when the template's release arrives, the update PR removes the project's copy (the check below
@@ -162,13 +170,18 @@ A **cap** is any version limit other than a lower bound on a dependency in `pypr
   `python3 scripts/check-caps.py --list` prints each cap with its lift condition and date, so "what is
   held back, and until when" is one command, for a person or the watcher's sweep.
 - **This template's cap now:** `"opentelemetry-api!=1.46.0"` with the comment above.
-  `test_opentelemetry_cap` asserts no service locks 1.46.0 (not `< 1.46`) and that the comment is there.
+  `test_opentelemetry_cap` asserts no service locks 1.46.0 (not `< 1.46`) and that the comment is there,
+  with its yank-or-review-date exit.
   A `fix:` patch release, separate from the check so it can ship first.
 
 ### Build order (each its own PR, after approval)
 
 1. template-python and template-container: `renovate.json` `schedule` (`ci:`). Then one manual
-   `Pin bumps` run in each.
+   `Pin bumps` run in each. The same change updates the cron comment in this repository's
+   `.github/workflows/pin-bumps.yml` (`# Sunday, inside the preset's "before 4am on sunday"`), which goes
+   stale under `at any time`. Check: the first `template-pins` PR after the manual run must move every
+   `uv` line in `includes/docker/builder.Dockerfile.jinja` to one version (the 2026-12-06 log shows a
+   collision there between 0.13.13 and 0.13.12).
 2. template-python: the opentelemetry-api cap becomes `!=1.46.0`, with its test (`fix:`, patch).
 3. template-python: `check-caps.py` (with `--list`), its drop-in line, tests for every rule above
    (`feat:`, minor).
@@ -183,11 +196,9 @@ A **cap** is any version limit other than a lower bound on a dependency in `pypr
   `["at any time"]` (or is removed), with a test that the called workflow's cron is the only schedule.
   This fixes base's own pins (base-ci.yml and template-update.yml are also on setup-uv v10.3.3) and the
   four other overlays. Its 0002 gains a note pointing here for open question 4.
-- **B, the projects (media centre):** qbt-rules and trackie delete their hand-added
+- **B, the projects:** qbt-rules and trackie delete their hand-added
   `opentelemetry-api<1.46` lines (trackie has two) and take the template's line by update; until then,
   their template-update PRs fail step 3's check, which is the point.
-- **C, the media rule:** "the cap `opentelemetry-api<1.46` must be in place before any FastAPI lock
-  update" becomes "opentelemetry-api 1.46.0 must be excluded". The planner changes it when step 2 ships.
 
 ## Alternatives considered
 
@@ -201,7 +212,7 @@ A **cap** is any version limit other than a lower bound on a dependency in `pypr
   *Rejected* for `exclude-paths`.
 - **Keep projects' Dependabot on template-owned workflows (0002's stance).** Every project merging its
   Dependabot PR on a different day from the template's release conflicts; the two projects checked both
-  would. *Rejected*, now that security updates are known to be unaffected.
+  would. *Rejected*, provided the support check in Decision 2 shows security updates are unaffected.
 - **Drop the opentelemetry-api cap entirely.** A lock made on 2026-12-03 or 2026-12-04 may hold 1.46.0,
   and `uv lock` keeps a locked version unless asked to move it; `!=1.46.0` moves it. *Rejected.*
 - **Caps in `[tool.uv] constraint-dependencies`.** Keeps a transitive package out of `dependencies`, but
@@ -230,8 +241,9 @@ A **cap** is any version limit other than a lower bound on a dependency in `pypr
 
 1. **Exclude template-owned workflows from projects' Dependabot now (Decision 2), rather than after 0002's
    month of weekly bumps?** Recommendation: yes. The month never ran because of the schedule fault, the
-   conflicts are here now, and `exclude-paths` leaves security updates alone, which was 0002's reason to
-   wait. The base-owned names still wait for follow-up A.
+   conflicts are here now, and `exclude-paths` is documented as version-updates-only, which was 0002's
+   reason to wait, once the support check in Decision 2 confirms it on a trial project. The base-owned
+   names still wait for follow-up A.
 2. **Should a cap without its comment fail `checks`, or warn first?** Recommendation: fail. There is one
    known cap in the template and two known copies in projects, all fixed by this work; a warning is read by
    no one. Base's 0009 warned first because it touched every job in every project; this touches one list.
