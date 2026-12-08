@@ -124,6 +124,26 @@ def test_docker_checks(project: Path) -> None:
         assert result.returncode == 0, f"{' '.join(cmd)}:\n{result.stdout}\n{result.stderr}"
 
 
+def test_healthcheck_runs_the_health_command(project: Path, variant: str) -> None:
+    """Decision 0010: a service image's HEALTHCHECK calls the project's own `health` command, from the
+    venv rather than the PATH shim; a `cli` image has none, and only a service has the command."""
+    kind = MATRIX[variant]["kind"]
+    cli = project / "src/demo/cli.py"
+    assert (kind == "service") == (cli.is_file() and "def health(" in cli.read_text()), variant
+    dockerfile = project / "Dockerfile"
+    if not dockerfile.is_file():
+        return
+    text = dockerfile.read_text()
+    if kind != "service":
+        assert "HEALTHCHECK" not in text
+        return
+    lines = text.splitlines()
+    start = next(i for i, line in enumerate(lines) if line.startswith("HEALTHCHECK"))
+    healthcheck = "\n".join(lines[start : start + 2])
+    assert healthcheck.endswith('CMD ["/opt/venv/bin/demo", "health"]'), healthcheck
+    assert "python" not in healthcheck
+
+
 def test_markdown_lint_binary_first(tmp_path: Path) -> None:
     """A42: markdownlint-cli2 0.24.0 on PATH or in $CI_TOOLS_BIN runs first, another version is not
     used, and with neither it nor Docker, CI fails and a local run skips (offline, with a fake tool)."""

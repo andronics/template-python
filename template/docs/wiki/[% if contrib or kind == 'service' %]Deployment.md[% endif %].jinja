@@ -16,6 +16,13 @@ How to run [[ project_name ]] in production, and how to scale it.
 - **A scheduler runs once per process.** A job scheduled in the lifespan runs on every replica. Keep one instance (`replicas: 1`[% if 'k8s' in contrib %], the manifest's default, with `strategy: Recreate` so an update never runs two at once[% endif %]) while the service has one, or move the scheduler to its own singleton Deployment (`replicas: 1`, the same image with a scheduler subcommand as `args`) and scale the API on its own.
 - **Leader election** (a Kubernetes Lease, a database lock) is the app's to add if it ever needs several schedulers with one active; the template ships none.
 - **No worker setting.** A port from Gunicorn drops `workers`; if its configuration still carries one, refuse anything above 1 with a configuration error that says to scale by replicas.
+
+## Health check
+
+[% if container_image %]
+The image's `HEALTHCHECK` runs `[[ project_name ]] health` every 30 seconds. It reads the configuration as `serve` does, asks `http://<listen.host>:<listen.port>[[ health_path ]]` (on `127.0.0.1` when `listen.host` is `0.0.0.0` or `::`) and exits 0 on a 2xx answer, 1 on anything else, 2 on a configuration error; one line on stderr says why. It checks liveness only, so a dependency outage never marks the container unhealthy.
+[% endif %]
+`[[ project_name ]] health --ready` asks `/readyz` instead, for a probe that should follow readiness. `--timeout` sets the wait in seconds (default 4).
 [% endif %]
 [% if 'docker' in contrib %]
 

@@ -137,7 +137,7 @@ def running_app() -> Iterator[int]:
 
 
 @pytest.fixture
-def answering() -> Iterator[Callable[[int], tuple[int, list[str]]]]:
+def answering() -> Iterator[Callable[..., tuple[int, list[str]]]]:
     """A stub server on 127.0.0.1 that answers every GET with the status given; returns its
     port and the paths it was asked for."""
     import threading
@@ -149,13 +149,13 @@ def answering() -> Iterator[Callable[[int], tuple[int, list[str]]]]:
         paths: list[str] = []
 
         class Handler(BaseHTTPRequestHandler):
-            def do_GET(self) -> None:  # noqa: N802 (http.server's name)
+            def do_GET(self) -> None:
                 paths.append(self.path)
                 self.send_response(status)
                 self.send_header("Content-Length", "0")
                 self.end_headers()
 
-            def log_message(self, format: str, *args: object) -> None:  # noqa: A002
+            def log_message(self, format: str, *args: object) -> None:
                 pass
 
         server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
@@ -177,7 +177,8 @@ def test_health_passes_against_the_running_app(
     running_app: int, write_config: Callable[..., Path]
 ) -> None:
     for extra in ([], ["--ready"]):
-        result = runner.invoke(app, ["health", "-c", str(write_config(listen(running_app))), *extra])
+        config = write_config(listen(running_app))
+        result = runner.invoke(app, ["health", "-c", str(config), *extra])
         assert result.exit_code == 0, result.output
         assert result.output == ""
 
@@ -185,7 +186,7 @@ def test_health_passes_against_the_running_app(
 @pytest.mark.parametrize("host", ["0.0.0.0", "127.0.0.1"])  # noqa: S104
 def test_health_asks_loopback_for_a_wildcard_host(
     host: str,
-    answering: Callable[[int], tuple[int, list[str]]],
+    answering: Callable[..., tuple[int, list[str]]],
     write_config: Callable[..., Path],
 ) -> None:
     port, paths = answering(204)
@@ -195,7 +196,7 @@ def test_health_asks_loopback_for_a_wildcard_host(
 
 
 def test_health_ready_asks_readyz(
-    answering: Callable[[int], tuple[int, list[str]]], write_config: Callable[..., Path]
+    answering: Callable[..., tuple[int, list[str]]], write_config: Callable[..., Path]
 ) -> None:
     port, paths = answering(200)
     result = runner.invoke(app, ["health", "--ready", "-c", str(write_config(listen(port)))])
@@ -204,7 +205,7 @@ def test_health_ready_asks_readyz(
 
 
 def test_health_fails_on_503(
-    answering: Callable[[int], tuple[int, list[str]]], write_config: Callable[..., Path]
+    answering: Callable[..., tuple[int, list[str]]], write_config: Callable[..., Path]
 ) -> None:
     port, _ = answering(503)
     result = runner.invoke(app, ["health", "-c", str(write_config(listen(port)))])
