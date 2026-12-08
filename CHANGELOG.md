@@ -1,5 +1,28 @@
 # Changelog
 
+## [3.0.0](https://github.com/andronics/template-python/compare/v2.8.1...v3.0.0) (2026-12-08)
+
+
+### ⚠ BREAKING CHANGES
+
+* add a built-in health command for the image HEALTHCHECK ([#54](https://github.com/andronics/template-python/issues/54))
+
+### ✨ Features
+
+* add a built-in health command for the image HEALTHCHECK ([#54](https://github.com/andronics/template-python/issues/54)) ([b477964](https://github.com/andronics/template-python/commit/b477964059695d769b5700fd5538bff1c2bc2454))
+
+
+### 🐛 Bug Fixes
+
+* **deps:** bump template pins ([#96](https://github.com/andronics/template-python/issues/96)) ([69d82ac](https://github.com/andronics/template-python/commit/69d82acd41fcace492a4cffa38cab2da5e0e8bd5))
+* exclude only opentelemetry-api 1.46.0, with its reason and exit ([#93](https://github.com/andronics/template-python/issues/93)) ([5f02bff](https://github.com/andronics/template-python/commit/5f02bff2c42337f37acb345a79b3f72d22f5b25e))
+
+
+### 📚 Documentation
+
+* **decisions:** approve 0013, pins that keep up and caps that say when they come off ([#94](https://github.com/andronics/template-python/issues/94)) ([8411873](https://github.com/andronics/template-python/commit/84118739ed30ad63957a2906607f22caf16cc2f0))
+* **decisions:** propose 0013, pins that keep up and caps that say when they come off ([#90](https://github.com/andronics/template-python/issues/90)) ([c90f5a3](https://github.com/andronics/template-python/commit/c90f5a35dc3a7924386fca39468adf63a677f6e3))
+
 ## [2.8.1](https://github.com/andronics/template-python/compare/v2.8.0...v2.8.1) (2026-12-04)
 
 
