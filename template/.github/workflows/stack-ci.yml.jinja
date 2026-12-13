@@ -220,7 +220,7 @@ jobs:
           mkdir -p "$HOME/.local/bin"
 [% if container_image %]
           curl -fsSL -o "$HOME/.local/bin/hadolint" \
-            https://github.com/hadolint/hadolint/releases/download/v2.15.1/hadolint-linux-x86_64
+            https://github.com/hadolint/hadolint/releases/download/v2.16.1/hadolint-linux-x86_64
           chmod +x "$HOME/.local/bin/hadolint"
 [% endif %]
 [% if 'k8s' in contrib %]
