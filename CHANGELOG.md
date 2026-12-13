@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.0.1](https://github.com/andronics/template-python/compare/v3.0.0...v3.0.1) (2026-12-13)
+
+
+### 🐛 Bug Fixes
+
+* **deps:** bump template pins ([#97](https://github.com/andronics/template-python/issues/97)) ([79af158](https://github.com/andronics/template-python/commit/79af1588fd1ea01ca781e722707bd16d3fc60154))
+
 ## [3.0.0](https://github.com/andronics/template-python/compare/v2.8.1...v3.0.0) (2026-12-08)
 
 
