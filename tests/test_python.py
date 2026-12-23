@@ -179,7 +179,7 @@ def test_markdown_lint_binary_first(tmp_path: Path) -> None:
 # template-base decision 0009, section 2: the jobs that may run on the self-hosted runner in CI_RUNNER, and
 # the guard that keeps a public repository's jobs off it. Every other job stays hosted, with a comment saying why.
 RUNNER_GUARD = "${{ github.event.repository.private && vars.CI_RUNNER || 'ubuntu-latest' }}"
-GUARDED = {"stack-ci.yml": {"test", "api-breaking", "integration", "markdown"},
+GUARDED = {"stack-ci.yml": {"test", "api-breaking", "integration", "browser", "markdown"},
            "python-wiki.yml": {"docs-touched", "labels"}}  # fmt: skip
 HOSTED = {"stack-ci.yml": {"manifests"}, "python-wiki.yml": {"publish"},
           "python-release.yml": {"release-please", "lock"}, "python-tag-check.yml": {"tag-check"}}  # fmt: skip
@@ -196,7 +196,7 @@ def test_runner_guard(project: Path, variant: str) -> None:
     """Every job that may run self-hosted writes exactly the guard; no workflow reads CI_RUNNER any other way;
     every other job is ubuntu-latest with a comment saying why it stays hosted."""
     answers = MATRIX[variant]
-    want = {"test", "markdown", "docs-touched", "labels"}
+    want = {"test", "browser", "markdown", "docs-touched", "labels"}
     want |= {"api-breaking"} if answers["kind"] == "service" else set()
     want |= {"integration"} if answers.get("integration_ci") else set()
     seen = set()
@@ -233,10 +233,27 @@ def test_guarded_jobs_install_only_under_runner_temp(project: Path) -> None:
                     assert step["run"].startswith("bash scripts/system-packages.sh build"), job
 
 
+def test_browser_job_is_opt_in(project: Path) -> None:
+    """The Browser tests job is skipped (no runner, no cost) unless the repository variable BROWSER_TESTS is
+    `true`; it runs the `browser` marker with RUN_BROWSER=1, uploads traces on failure, pins every action by
+    SHA, and Playwright is not a dependency of the template's own pyproject."""
+    job = yaml.safe_load((project / ".github/workflows/stack-ci.yml").read_text())["jobs"]["browser"]
+    assert job["if"] == "vars.BROWSER_TESTS == 'true'"
+    steps = {step.get("name"): step for step in job["steps"]}
+    assert steps["Browser tests"]["run"] == "uv run pytest -m browser --no-cov"
+    assert steps["Browser tests"]["env"]["RUN_BROWSER"] == "1"
+    assert "playwright install" in steps["Install Chromium"]["run"]
+    assert steps["Upload traces"]["if"] == "failure()"
+    for step in job["steps"]:
+        if "uses" in step:
+            assert re.fullmatch(r"[\w./-]+@[0-9a-f]{40}", step["uses"]), step["uses"]
+    assert "playwright" not in (project / "pyproject.toml").read_text().lower()
+
+
 # template-base decision 0009, section 4: the limit of a job that runs on pull requests, 15 minutes unless the
 # project raises it with CI_TIMEOUT_MINUTES; a job that never does has a fixed limit.
 LIMIT = "${{ fromJSON(vars.CI_TIMEOUT_MINUTES || '15') }}"
-LIMITS = {"stack-ci.yml": dict.fromkeys(["test", "api-breaking", "integration", "markdown", "manifests"], LIMIT),
+LIMITS = {"stack-ci.yml": dict.fromkeys(["test", "api-breaking", "integration", "browser", "markdown", "manifests"], LIMIT),
           "python-wiki.yml": {"docs-touched": LIMIT, "labels": 5, "publish": 10},
           "python-release.yml": {"release-please": 10, "lock": 10},
           "python-tag-check.yml": {"tag-check": 15}}  # fmt: skip
@@ -264,7 +281,7 @@ def test_every_job_has_a_time_limit(project: Path, variant: str) -> None:
     """Every job this overlay renders carries timeout-minutes: the variable form on each that runs on pull
     requests, a fitted fixed limit with a comment on each that never does."""
     answers = MATRIX[variant]
-    stack = {"test", "markdown"}
+    stack = {"test", "browser", "markdown"}
     stack |= {"api-breaking"} if answers["kind"] == "service" else set()
     stack |= {"integration"} if answers.get("integration_ci") else set()
     stack |= {"manifests"} if answers.get("container_image") or answers.get("contrib") else set()
