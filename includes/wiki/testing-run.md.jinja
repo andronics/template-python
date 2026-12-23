@@ -6,6 +6,7 @@ uv run pytest tests/unit/test_config.py -k env --no-cov  # a subset, no coverage
 uv run pytest tests/unit/test_version.py --no-cov        # a subset, no coverage floor
 [% endif %]
 RUN_INTEGRATION=1 uv run pytest -m integration --no-cov  # integration tests (real external systems), no coverage floor
+RUN_BROWSER=1 uv run pytest -m browser --no-cov          # opt-in browser tests (Playwright, Chromium), if the project has them
 ```
 
 CI runs the unit tests on every supported Python version, together with ruff, mypy (strict), the wiki checks and the manifest checks. All of them block a merge.
@@ -15,3 +16,5 @@ On a self-hosted runner (the `CI_RUNNER` variable) CI installs no system package
 
 The **Integration tests** job runs the integration tests too, with every package in `contrib/system-packages.txt`[% if integration_extras %] and the extras the Copier answer `integration_extras` names[% endif %]. It fails if no test runs or one is skipped, so a missing package or device fails it rather than passing it.
 [% endif %]
+
+The **Browser tests** job is opt-in and shows as skipped until it is enabled: add Playwright as a dev dependency, register a `browser` marker in `pyproject.toml` (`--strict-markers` is on), write tests marked `browser`, and set the repository variable `BROWSER_TESTS` to `true`. The job installs Chromium with `playwright install chromium`, runs `RUN_BROWSER=1 uv run pytest -m browser --no-cov`, and uploads `test-results/` (pytest-playwright's output folder, where traces go) when it fails. It fails if no test is selected.
