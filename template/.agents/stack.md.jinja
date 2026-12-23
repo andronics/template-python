@@ -15,7 +15,6 @@ Python >= [[ python_version ]] with uv: always `uv run`, never `pip install` or 
 - Lint, format: `uv run ruff check --fix`, `uv run ruff format` (formats `python` blocks in `*.md` too)
 - Types: `uv run mypy`
 - Tests (80% floor) / integration: `uv run pytest` / `RUN_INTEGRATION=1 uv run pytest -m integration --no-cov`
-- Browser tests (opt-in, CI job when the variable `BROWSER_TESTS` is `true`): `RUN_BROWSER=1 uv run pytest -m browser --no-cov`
 - Wiki sections[% if kind == 'service' %], `docs/openapi.json`[% endif %]: `uv run scripts/gen-wiki.py`
 [% if has_cli %]
 - Run: `uv run [[ project_name ]] --help`
