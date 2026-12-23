@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.1.0](https://github.com/andronics/template-python/compare/v3.0.1...v3.1.0) (2026-12-23)
+
+
+### ✨ Features
+
+* **ci:** add an opt-in browser test job to stack-ci ([#103](https://github.com/andronics/template-python/issues/103)) ([0eb00ac](https://github.com/andronics/template-python/commit/0eb00ac9d0a9ed2e491ceccb851bca3bc93db106))
+
 ## [3.0.1](https://github.com/andronics/template-python/compare/v3.0.0...v3.0.1) (2026-12-13)
 
 
